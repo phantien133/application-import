@@ -11,5 +11,5 @@ module TransformerHelpers
 end
 
 RSpec.configure do |config|
-  config.include TransformerHelpers, file_path: %r{spec/lib/application_import/transformers/}
+  config.include TransformerHelpers, file_path: %r{spec/application_import/transformers/}
 end

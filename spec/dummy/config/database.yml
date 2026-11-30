@@ -1,0 +1,17 @@
+# DATABASE_URL wins; otherwise DB_HOST / DB_PORT / DB_USERNAME / DB_PASSWORD
+# (from the environment, or the repository's .env through dotenv).
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV["DB_HOST"] %>
+  port: <%= ENV.fetch("DB_PORT", 5432) %>
+  username: <%= ENV["DB_USERNAME"] %>
+  password: <%= ENV["DB_PASSWORD"] %>
+
+development:
+  <<: *default
+  database: application_import_development
+
+test:
+  <<: *default
+  database: application_import_test

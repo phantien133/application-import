@@ -4,43 +4,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-`import-demo` is an API-only Rails 8.1 base project (PostgreSQL, Redis cache, Solid Queue/Cable, RSpec, Kamal) used as the starting point for new apps.
+`application_import` is a Ruby gem (Rails engine) that imports tabular files (CSV; XLSX planned) into Active Record models from a YAML definition per import. The full option reference is `README.md`; annotated definitions are in `examples/`.
 
 ## Stack
 
-API-only Rails 8.1 on Ruby 3.4.13 (rbenv, `.ruby-version`). PostgreSQL 17 (`pg`), Redis for `Rails.cache`, Solid Queue (Active Job) and Solid Cable (Action Cable) on the database. No asset pipeline, views or JS (`config.api_only = true`, controllers inherit `ActionController::API`). RSpec (no Minitest). Deploy via Kamal (`config/deploy.yml`, production `Dockerfile`).
+Ruby 3.4.13 (rbenv, `.ruby-version`), Rails / Active Record 8.x, `activerecord-import` (bulk insert/upsert), `csv`, Zeitwerk. Specs: RSpec (`rspec-rails`) against PostgreSQL 17 through the `spec/dummy` Rails app.
 
 ## Commands
 
 ```bash
-docker compose up -d db redis        # start Postgres + Redis (required for dev and specs)
-bin/rails db:prepare                 # create/migrate dev + test DBs
-bin/dev                              # Rails server on $PORT (23000 with the sample .env)
-docker compose up                    # alternative: run Rails in the `web` container too
+docker compose up -d db              # PostgreSQL (port from .env)
+bundle exec rspec                    # all specs (creates/prepares application_import_test)
+bundle exec rspec spec/integration/users_import_spec.rb:40   # single example by line
+bundle exec rspec --only-failures    # rerun failures (state in tmp/rspec_examples.txt)
+bundle exec rubocop                  # lint (CI uses `-f github`)
+bundle exec bundle-audit check --update
+gem build application_import.gemspec
 
-bin/rspec                            # all specs
-bin/rspec spec/requests/health_check_spec.rb:3   # single example by line
-bin/rspec --only-failures            # rerun failures (state in tmp/rspec_examples.txt)
-
-bin/rubocop                          # lint (CI uses `bin/rubocop -f github`)
-bin/rubocop -a                       # safe autocorrect
-bin/ci                               # local CI: setup, rubocop, bundler-audit, brakeman, rspec, seeds
-
+cd spec/dummy && bin/rails db:prepare && bin/rails console   # run the sample app
 ```
 
-## Environment and ports
+## Layout
 
-- `.env` (git-ignored, copy from `.env.example`) is read both by `docker compose` (interpolation) and by Rails in development/test via the `dotenv` gem. Real ENV wins.
-- Port convention: defaults in code/compose are the standard ports (3000 / 5432 / 6379); `.env` publishes them on the host with a per-project prefix (`IMPORT_DEMO_RAILS_PORT=23000`, `IMPORT_DEMO_DB_PORT=25432`, `IMPORT_DEMO_REDIS_PORT=26379`) so several projects run side by side. Keep this pattern for any new service.
-- Rails on the host reaches services via `DB_HOST/DB_PORT/DB_USERNAME/DB_PASSWORD` and `REDIS_URL` from `.env`; inside the `web` container compose overrides them to the `db:5432` / `redis:6379` service names. CI uses `DATABASE_URL`.
-- Rails listens on the same port inside and outside the container (`PORT`), and mailer `default_url_options` follows `PORT`.
-
-## Architecture notes
-
-- **Cache**: `redis_cache_store` is configured once in `config/application.rb` (URL from `REDIS_CACHE_URL` → `REDIS_URL`, namespace `import_demo:cache`, short timeouts, errors reported via `Rails.error` and treated as misses). Test env overrides with `:null_store`. There is no Solid Cache.
-- **Databases**: development/test use a single DB each (`import_demo_development`, `import_demo_test`). Production has `primary`, `queue` and `cable` databases (`config/database.yml`); queue/cable schemas live in `db/queue_schema.rb` and `db/cable_schema.rb`.
-- **Error handling**: `ApplicationError < StandardError` (`code`, `status`, `details`, `origin_error:` wrapping a Rails/library error and reusing its message; subclasses `ClientError`, `ForbiddenError`, `UnexpectedError`), concerns `ApiResponse` (`render_success`, `render_error`) and `ErrorHandling` (`rescue_from`; every non-`ApplicationError` exception shares one handler: status from `config.action_dispatch.rescue_responses`, code from the class name; unmapped/5xx errors become a generic 500 and are reported; 5xx `ApplicationError`s are reported too and `UnexpectedError` never exposes its origin message). Errors raised outside actions (unknown route, body parse) render the same envelope via `config.exceptions_app` → `ErrorsController`. Files: `app/errors/`, `app/controllers/concerns/`. `rescue_from StandardError` must stay declared first (handlers are matched bottom-up). JSON health: `GET /health`.
-- **Dev container**: `Dockerfile.dev` + `bin/docker-dev-entrypoint` (bundle sync into the `bundle` volume, `db:prepare` before the server, stale pid cleanup). The production `Dockerfile` is separate and untouched by dev setup.
+- `lib/application_import.rb` requires the dependencies, sets up the gem's own Zeitwerk loader (`Zeitwerk::Loader.for_gem`) and loads `lib/application_import/engine.rb` only when Rails is present (the engine file is ignored by the loader so eager loading works without Rails). The engine clears cached definitions on every code reload (`to_prepare`).
+- The lib reads `Rails.root` (config path, definition paths), `Rails.logger`, `Rails.env`, `Rails.error`, so it needs a Rails app at runtime.
+- `spec/dummy`: sample Rails app (Active Record only, `config.root` set explicitly). `app/models/user.rb`, `config/imports/users.yml`, `app/validators/imports/users/blocked_email_domain_validator.rb` (custom row validator), `db/migrate` + `db/schema.rb`. DB settings: `config/database.yml` from `DB_HOST/DB_PORT/DB_USERNAME/DB_PASSWORD` (or `DATABASE_URL`); the repository `.env` is loaded through dotenv, real ENV wins.
+- CI (`.github/workflows/ci.yml`): `scan_ruby` (bundle-audit), `lint` (rubocop), `test` (Zeitwerk eager load, `gem build`, rspec on Postgres 17).
 
 ## Code style (RuboCop)
 
@@ -52,8 +41,9 @@ bin/ci                               # local CI: setup, rubocop, bundler-audit, 
 
 ## Testing conventions
 
-- `.rspec` requires `rails_helper`, so spec files need no `require` line. Spec type is inferred from the directory; `spec/support/**/*.rb` is auto-loaded.
-- Random order (`--seed` to reproduce), `disable_monkey_patching!` (use `RSpec.describe`), `focus: true` filtering, transactional fixtures in `spec/fixtures`.
+- `.rspec` requires `spec_helper`, which boots `spec/dummy`, runs `db:prepare` on the test DB (creates it, loads `spec/dummy/db/schema.rb`) and loads `spec/support/**/*.rb`. Spec files need no `require` line.
+- Lib unit specs in `spec/application_import/` mirror `lib/application_import/`; they build temporary tables / `stub_const` models, never the dummy `users` table. End-to-end specs of the sample import live in `spec/integration/`.
+- Random order (`--seed` to reproduce), `disable_monkey_patching!` (use `RSpec.describe`), `focus: true` filtering, transactional examples, `file_fixture` from `spec/fixtures/files`.
 
 ## Claude Code setup
 

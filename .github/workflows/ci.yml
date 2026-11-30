@@ -29,11 +29,8 @@ jobs:
         with:
           bundler-cache: true
 
-      - name: Scan for common Rails security vulnerabilities using static analysis
-        run: bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
-
       - name: Scan for known security vulnerabilities in gems used
-        run: bin/bundler-audit
+        run: bundle exec bundle-audit check --update
 
   lint:
     runs-on: ubuntu-latest
@@ -60,7 +57,7 @@ jobs:
             rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-
 
       - name: Lint code for consistent style
-        run: bin/rubocop -f github
+        run: bundle exec rubocop -f github
 
   test:
     runs-on: ubuntu-latest
@@ -76,12 +73,12 @@ jobs:
           - 5432:5432
         options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
 
-    # services:
-    #  redis:
-    #    image: valkey/valkey:8
-    #    ports:
-    #      - 6379:6379
-    #    options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+
     steps:
       - name: Install packages
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libpq-dev
@@ -95,14 +92,10 @@ jobs:
           bundler-cache: true
 
       - name: Check autoloading (Zeitwerk)
-        env:
-          RAILS_ENV: test
-        run: bin/rails zeitwerk:check
+        run: bundle exec ruby -e 'require "application_import"; Zeitwerk::Loader.eager_load_all'
+
+      - name: Build the gem
+        run: gem build application_import.gemspec
 
       - name: Run specs
-        env:
-          RAILS_ENV: test
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/import_demo_test
-          # RAILS_MASTER_KEY: ${{ secrets.RAILS_MASTER_KEY }}
-          # REDIS_URL: redis://localhost:6379/0 (test uses :null_store, Redis not needed)
-        run: bin/rails db:test:prepare && bin/rspec
+        run: bundle exec rspec

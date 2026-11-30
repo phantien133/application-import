@@ -37,11 +37,10 @@ AllCops:
   NewCops: enable
   SuggestExtensions: false
   Exclude:
-    - "bin/**/*"
-    - "db/*schema.rb"
-    - "node_modules/**/*"
+    - "pkg/**/*"
     - "tmp/**/*"
     - "vendor/**/*"
-    - "gems/*/spec/dummy/db/schema.rb"
-    - "gems/*/spec/dummy/log/**/*"
-    - "gems/*/spec/dummy/tmp/**/*"
+    - "spec/dummy/bin/**/*"
+    - "spec/dummy/db/schema.rb"
+    - "spec/dummy/log/**/*"
+    - "spec/dummy/tmp/**/*"

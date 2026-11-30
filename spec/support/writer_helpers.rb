@@ -38,5 +38,5 @@ module WriterHelpers
 end
 
 RSpec.configure do |config|
-  config.include WriterHelpers, file_path: %r{spec/lib/application_import/writers}
+  config.include WriterHelpers, file_path: %r{spec/application_import/writers}
 end

@@ -13,5 +13,5 @@ module CasterHelpers
 end
 
 RSpec.configure do |config|
-  config.include CasterHelpers, file_path: %r{spec/lib/application_import/casters/}
+  config.include CasterHelpers, file_path: %r{spec/application_import/casters/}
 end

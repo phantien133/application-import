@@ -1,3 +1,20 @@
+require "csv"
+require "pathname"
+require "yaml"
+require "concurrent/map"
+require "active_support"
+require "active_support/core_ext"
+require "active_record"
+require "activerecord-import"
+require "zeitwerk"
+
+loader = Zeitwerk::Loader.for_gem
+# The engine needs Rails: loaded below only inside a Rails app, never eager loaded.
+loader.ignore("#{__dir__}/application_import/engine.rb")
+loader.setup
+
+require_relative "application_import/engine" if defined?(Rails::Engine)
+
 module ApplicationImport
   CONFIGURATION_LOCK = Mutex.new
   DEFINITIONS = Concurrent::Map.new
