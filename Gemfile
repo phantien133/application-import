@@ -3,7 +3,7 @@ source "https://rubygems.org"
 gemspec
 
 # PostgreSQL for the spec/dummy app (specs create tables and upsert)
-gem "pg", "~> 1.5"
+gem "pg", "~> 1.7"
 
 group :development, :test do
   # Load .env into ENV for spec/dummy [https://github.com/bkeepers/dotenv]
